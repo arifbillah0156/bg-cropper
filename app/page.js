@@ -124,12 +124,11 @@ export default function Home() {
   );
 
   return (
-    <main className="mx-auto max-w-5xl p-4 sm:p-8"
+    <main className="mx-auto max-w-5xl p-4 sm:p-8 sm:pt-4"
       onDragOver={(e) => { e.preventDefault(); setOver(true); }}
       onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget) && setOver(false)}
       onDrop={(e) => { e.preventDefault(); setOver(false); load(e.dataTransfer.files[0]); }}>
-      <h1 className="text-3xl font-bold">ছবি কাটুন, ব্যাকগ্রাউন্ড সরান</h1>
-      <p className="mb-5 opacity-70">ছবি আপনার ব্রাউজারেই থাকে, কোনো সার্ভারে আপলোড হয় না।</p>
+      <h1 className="text-lg font-bold mb-4">ছবি কাটুন, ব্যাকগ্রাউন্ড সরান</h1>
       {error && <p role="alert" className="mb-3 rounded-lg bg-red-100 p-3 text-red-800">{error}</p>}
 
       {note && <p className="mb-3 rounded-lg bg-amber-100 p-3">{note}</p>}
@@ -166,7 +165,14 @@ export default function Home() {
             {RATIOS.map(([name, value]) => (
               <button key={name} className={`btn ${aspect === value ? "on" : ""}`} disabled={!!busy} onClick={() => pickRatio(value)}>{name}</button>
             ))}
-            <button className="btn btn-main" disabled={!!busy || !crop?.width || !crop?.height} onClick={applyCrop}>ক্রোপ করুন</button>
+            <button className="btn btn-main h-20 w-40" disabled={!!busy || !crop?.width || !crop?.height} onClick={applyCrop}>ক্রোপ করুন</button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button className="btn h-15 w-25" disabled={!!busy || !current.orig} onClick={() => setEditing(true)}>ব্রাশ দিয়ে ঠিক করুন</button>
+            <button className="btn h-15 w-25" disabled={!!busy || history.length < 2} onClick={undo}>আগের ধাপে যান</button>
+            <label className="btn focus-within:ring-2 h-15 w-35">নতুন ছবি আপলোড করুন{picker}</label>
+            <button className="btn btn-main h-20 w-50" disabled={!!busy} onClick={remove}>ব্যাকগ্রাউন্ড সরান</button>
+            <button className="btn on h-20 w-50" disabled={!!busy} onClick={download}>ডাউনলোড করুন</button>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <span>পেছনের রং:</span>
@@ -176,13 +182,7 @@ export default function Home() {
             <input type="color" aria-label="নিজের পছন্দের রং" value={color || "#ffffff"}
               onChange={(e) => setColor(e.target.value)} className="h-10 w-12 cursor-pointer" />
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button className="btn btn-main" disabled={!!busy} onClick={remove}>ব্যাকগ্রাউন্ড সরান</button>
-            <button className="btn" disabled={!!busy || !current.orig} onClick={() => setEditing(true)}>ব্রাশ দিয়ে ঠিক করুন</button>
-            <button className="btn" disabled={!!busy || history.length < 2} onClick={undo}>আগের ধাপে যান</button>
-            <label className="btn focus-within:ring-2">নতুন ছবি{picker}</label>
-            <button className="btn on" disabled={!!busy} onClick={download}>ডাউনলোড করুন</button>
-          </div>
+          
         </div>
       )}
       </>)}
