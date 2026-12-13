@@ -1,6 +1,8 @@
 "use client";
 
 import { useRef, useState, useEffect } from "react";
+import Brush from "../components/Brush";
+import { removeBg } from "../lib/removeBg";
 import ReactCrop, { centerCrop, makeAspectCrop } from "react-image-crop";
 
 const RATIOS = [["ফ্রি", undefined], ["১:১", 1], ["পাসপোর্ট", 35 / 45], ["১৬:৯", 16 / 9]];
@@ -16,14 +18,19 @@ export default function Home() {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [over, setOver] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [note, setNote] = useState("");
   const imgRef = useRef(null);
-  const src = history.at(-1);
+  const current = history.at(-1); // { url, orig }
+  const src = current?.url;
 
   const load = (file) => {
     if (busy) return;
     if (!file?.type.startsWith("image/")) return setError("এটি ছবি ফাইল নয়। JPG, PNG বা WebP দিন।");
-    history.forEach(URL.revokeObjectURL);
-    setHistory([URL.createObjectURL(file)]);
+    history.forEach((h) => URL.revokeObjectURL(h.url));
+    setEditing(false);
+    setNote("");
+    setHistory([{ url: URL.createObjectURL(file) }]);
     setCrop(undefined);
     setColor("");
     setError("");
@@ -36,8 +43,8 @@ export default function Home() {
     return () => window.removeEventListener("paste", paste);
   });
 
-  const push = (blob) => {
-    setHistory((h) => [...h, URL.createObjectURL(blob)]);
+  const push = (blob, orig) => {
+    setHistory((h) => [...h, { url: URL.createObjectURL(blob), orig }]);
     setCrop(undefined);
   };
 
@@ -58,22 +65,30 @@ export default function Home() {
     const w = Math.max(1, Math.round((crop.width / 100) * img.naturalWidth));
     const h = Math.max(1, Math.round((crop.height / 100) * img.naturalHeight));
     const canvas = Object.assign(document.createElement("canvas"), { width: w, height: h });
-    canvas.getContext("2d").drawImage(img, x, y, w, h, 0, 0, w, h);
-    push(await toBlob(canvas));
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(img, x, y, w, h, 0, 0, w, h);
+    const cut = await toBlob(canvas);
+    let orig;
+    if (current.orig) {
+      // ব্রাশের জন্য মূল ছবিটিও একই মাপে কাটা হয়
+      const full = new Image();
+      full.src = current.orig;
+      await full.decode();
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(full, x, y, w, h, 0, 0, w, h);
+      orig = URL.createObjectURL(await toBlob(canvas));
+    }
+    push(cut, orig);
   };
 
-  const removeBg = async () => {
+  const remove = async () => {
     setError("");
     setBusy("AI মডেল প্রস্তুত হচ্ছে…");
     try {
-      const { removeBackground } = await import("@imgly/background-removal");
-      const blob = await removeBackground(src, {
-        progress: (key, done, total) =>
-          setBusy(key.startsWith("fetch") && total
-            ? `মডেল ডাউনলোড হচ্ছে ${Math.round((done / total) * 100)}%`
-            : "ব্যাকগ্রাউন্ড সরানো হচ্ছে…"),
-      });
-      push(blob);
+      const source = current.orig ?? src; // আবার চালালেও মূল ছবি থেকে
+      const { blob, best } = await removeBg(source, setBusy);
+      push(blob, source);
+      setNote(best ? "" : "এই ব্রাউজারে উন্নত মডেল চলেনি, বিকল্প মডেল ব্যবহার হয়েছে। নতুন Chrome বা Edge দিয়ে চেষ্টা করুন।");
     } catch (e) {
       console.error(e);
       setError("ব্যাকগ্রাউন্ড সরানো যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।");
@@ -99,7 +114,6 @@ export default function Home() {
   };
 
   const undo = () => {
-    URL.revokeObjectURL(src);
     setHistory((h) => h.slice(0, -1));
     setCrop(undefined);
   };
@@ -118,6 +132,12 @@ export default function Home() {
       <p className="mb-5 opacity-70">ছবি আপনার ব্রাউজারেই থাকে, কোনো সার্ভারে আপলোড হয় না।</p>
       {error && <p role="alert" className="mb-3 rounded-lg bg-red-100 p-3 text-red-800">{error}</p>}
 
+      {note && <p className="mb-3 rounded-lg bg-amber-100 p-3">{note}</p>}
+      {editing ? (
+        <Brush url={src} orig={current.orig} color={color}
+          onCancel={() => setEditing(false)}
+          onSave={(blob) => { push(blob, current.orig); setEditing(false); }} />
+      ) : (<>
       <section className={`mat relative flex min-h-[55vh] items-center justify-center rounded-2xl p-5 ${over ? "ring-4 ring-[#f2c94c]" : ""}`}>
         {!src ? (
           <label className="cursor-pointer rounded-xl border-2 border-dashed border-white/60 px-10 py-16 text-center text-white focus-within:ring-4 focus-within:ring-[#f2c94c]">
@@ -157,13 +177,15 @@ export default function Home() {
               onChange={(e) => setColor(e.target.value)} className="h-10 w-12 cursor-pointer" />
           </div>
           <div className="flex flex-wrap gap-2">
-            <button className="btn btn-main" disabled={!!busy} onClick={removeBg}>ব্যাকগ্রাউন্ড সরান</button>
+            <button className="btn btn-main" disabled={!!busy} onClick={remove}>ব্যাকগ্রাউন্ড সরান</button>
+            <button className="btn" disabled={!!busy || !current.orig} onClick={() => setEditing(true)}>ব্রাশ দিয়ে ঠিক করুন</button>
             <button className="btn" disabled={!!busy || history.length < 2} onClick={undo}>আগের ধাপে যান</button>
             <label className="btn focus-within:ring-2">নতুন ছবি{picker}</label>
             <button className="btn on" disabled={!!busy} onClick={download}>ডাউনলোড করুন</button>
           </div>
         </div>
       )}
+      </>)}
     </main>
   );
 }
